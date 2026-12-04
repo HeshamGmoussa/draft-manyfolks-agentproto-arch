@@ -157,6 +157,12 @@ LLM Context:
 Agentic Dialog:
 : An association between two parties - a principal whose role is to provide input to, and receive output from, an agent - and the agent, which is running a process which has properties which are agentic in nature and result in the maintenance of LLM context. The agentic properties that are relevant here are (1) conversational contuity, and (2) driven by natural language in each direction. An agentic dialog is associated with the LLM context it builds. ACP doesn't define how the agent maintains the LLM context; it merely allows for the establishment of an agentic dialog and exchange of data which allows the agent to do so.
 
+Activity:
+: An opaque, persistent identifier for a lineage of related agentic dialogs, minted by the originator of the initial dialog and selectively disclosed to dialogs acting within that lineage. When used, it should have the same properties as an ADID: unique in space and time, and unguessable. An Activity identifies the lineage and the beneficiary principal on whose behalf its dialogs act. It is not a dialog, participant, or authorization object, and it does not itself assert delegation, authority, or the immediate ancestry of any dialog. It is not globally visible; any authorized holder may resolve it to its originator.
+
+Activity Correlation:
+: The association, held by a participant, between a dialog and the Activity it belongs to. A dialog belongs to at most one Activity, and carries the association only when disclosure is permitted.
+
 Input:
 : Information provided by the principal, which is used to drive the operation of the agent. In simplest terms, this is the stuff that the principal types or speaks to the AI agent, e.g., "I want to book a trip to Maui" or "That sounds like a good idea but what is the weather like that time of year?".
 
@@ -391,9 +397,34 @@ In the same way, a particular named agent - and any instance of an agentic dialo
 
 ACP, as an on-the-wire protocol, runs over an IP network between the clients and servers.
 
-The ACP protocol is fundamentally two-party - it is between a principal and an agent. More complex topologies are supported by cascading together multiple independent agentic dialogs. For example, a user might connect to a an agent for banking, and that agent connects to a second agent for a mortgage quote. In this case, there are two distinct agentic dialogs, two unrelated instances of ACP. They are connected only through delegated identities and the chain of dialog context identifiers that are passed from one to the other.
+The ACP protocol is fundamentally two-party - it is between a principal and an agent. More complex topologies are supported by cascading together multiple independent agentic dialogs. For example, a user might connect to a an agent for banking, and that agent connects to a second agent for a mortgage quote. In this case, there are two distinct agentic dialogs, two independent instances of ACP. They are correlated through delegated identities, the chain of dialog context identifiers passed from one to the other, and optionally an Activity identifier that records the broader lineage on whose behalf both dialogs act, as described in {#activity}.
 
 The clients and servers exist on IP hosts. The agent in the picture is conceptual in nature, and is not an IP host. It might be a human, but most often is an AI agent composed of a harness and LLM, building and using context fed by the input received from the server.
+
+
+# Activity and Correlation {#activity}
+
+ACP is defined over two-party agentic dialogs. More complex topologies are built by cascading independent dialogs, as described in {#network-arch}. Several such dialogs may act on behalf of one principal toward a shared objective, even though each remains an independent ACP instance. This document refers to that lineage as an Activity.
+
+An Activity is identified by an opaque, persistent identifier minted by the originator of the initial dialog. The identifier is stable across the dialogs in the lineage, including when a dialog is replaced or a transport connection is lost, and it is independent of any individual ADID. It identifies the lineage and the beneficiary principal on whose behalf its dialogs act; it does not assert delegation, authority, or immediate ancestry.
+
+Activity correlation is local and selective. A participant may record that a dialog belongs to an Activity, disclose the Activity identifier to a downstream participant, or withhold it. A dialog belongs to at most one Activity. The identifier is not globally visible, and any authorized holder may resolve it to its originator. Different participants may hold partial and different views of the same Activity.
+
+Activity is distinct from the ADID-Delegation-Chain. The delegation chain records the dialog that triggered another and the associated delegated identity; an Activity identifies the broader lineage and beneficiary. An Activity may be disclosed alongside the delegation chain but does not replace it.
+
+~~~
+Activity A1 (minted by the principal)
+  |
+  +-- Dialog D1: principal <-> agent B   ADID 167, Activity A1
+  |
+  +-- Dialog D2: agent B <-> agent C     ADID 293, Activity A1
+
+D1 and D2 are independent ACP dialogs. Agent B discloses
+Activity A1 to agent C only if permitted. Neither dialog
+becomes visible to the other's principal, and the Activity
+identifier is not globally visible or resolvable without
+authorization.
+~~~
 
 
 # Functional Decomposition
@@ -664,6 +695,8 @@ AI agents enlarge the attack surface: they act autonomously, delegate across adm
 
 Delegated authority is the primary risk. A rogue or compromised agent may attempt to use delegated authority beyond the task it was granted, or to broaden it as it delegates onward. As required in {{intent-execution}} and {{delegation-chain}}, authority granted to an agent is scoped to the delegated task and cannot be broadened along the chain, and the delegation chain is verifiable at each hop so an agent on the chain cannot forge or escalate it.
 
+Knowledge of an Activity identifier is not authorization. Possessing it grants no access to dialog context and permits no action; it supports correlation only, and only for an authorized party.
+
 Valid credentials do not show that an agent runs on an uncompromised platform. Attestation allows a peer to assess the integrity of the agent's execution environment.
 
 QUIC and TLS 1.3 0-RTT data can be replayed by an attacker (Section 8 of {{RFC9846}}). Messages that trigger non-idempotent actions are not permitted in 0-RTT data.
@@ -673,6 +706,8 @@ QUIC and TLS 1.3 0-RTT data can be replayed by an attacker (Section 8 of {{RFC98
 The ADID is used to correlate together distinct agentic dialogs, when one of them triggers the next. This means entities which know the ADID could attempt to access dialog contexts they were not privvy to. The Agent Communication Protocol is expected to analyze
 these risks and specify mitigations, such as limiting the scope and
 lifetime of dialog context identifiers.
+
+An Activity identifier is itself persistent and therefore linkable. Because it is stable across dialogs, broad disclosure or reuse across unrelated lineages can enable tracking. Activity identifiers should be opaque, scoped to a single lineage, disclosed only when required, resolvable only by authorized parties, and subject to a bounded lifetime or rotation policy.
 
 Agent identity information is sensitive, particularly in multi-domain
 deployments. Persistent agent identifiers used across dialogs and domains
